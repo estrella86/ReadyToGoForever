@@ -1,0 +1,25 @@
+# BigWigsMods/packager local output & fetched externals
+.release/
+Libs/
+
+# Local secrets & environment files
+.env
+.env.*
+*.pem
+*.key
+
+# Editor & Lua tooling
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.luacheckcache
+
+# Windows & OneDrive junk
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+

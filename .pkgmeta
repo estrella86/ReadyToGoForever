@@ -1,0 +1,8 @@
+package-as: ReadyToGoForever
+
+ignore:
+  - .github
+  - .gitignore
+  - assets
+  - CODEOWNERS
+  - README.md

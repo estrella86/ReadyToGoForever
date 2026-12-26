@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: ReadyToGoForever
+## Notes: Shows bag vendor value, last repair cost, and Hearthstone status.
+## Author: estrella86
+## Version: @project-version@
+## AllowLoadGameType: forever
+## ExcludeLoadGameType: standard, classic
+## SavedVariables: ReadyToGoForeverDB
+## X-Curse-Project-ID: 1904991
+ 
+Core.lua
+
