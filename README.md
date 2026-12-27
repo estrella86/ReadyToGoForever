@@ -23,6 +23,7 @@ Use `/rtg` or `/readytogo`:
 | `/rtg display compact` | Show icons and values without text labels. |
 | `/rtg display words` | Show text labels and values without icons. |
 | `/rtg display expanded` | Show icons, text labels, and values. |
+| `/rtg debug [on|off]` | Toggle diagnostic logging to chat, including refresh details and Hearthstone cooldown data. |
 
 Invalid commands suggest `/rtg help`. Quality aliases include `poor`/`gray`/`grey`/`trash`, `common`/`white`, `uncommon`/`green`/`greens`, `rare`/`blue`/`blues`, and `epic`/`purple`/`purples`.
 
@@ -38,11 +39,5 @@ Pushes to `feat/**` and `bugfix/**` branches, and pull requests targeting `main`
 - Add an options menu
 - Add more toggle options:
   - Bag spaces left
-  - Show current Hearthstone bind location
-  
-## Reported / Known bugs
-- Hearthstone timer bug
-  - Reproduce: Be in combat with the Hearthstone ready; observe the bar as it refreshes.
-  - Expected: It continues to show the Hearthstone icon and ready checkmark.
-  - Actual: It briefly shows a red 1m cooldown, then returns to the ready checkmark.
-  - Frequency: Consistent during combat
+- Add a repair estimate option for undiscounted vs. Honored (10% discounted).
+- Add hover tooltips to individual bar sections for extra details, including the alternate repair estimate, and the current Hearthstone bind location.

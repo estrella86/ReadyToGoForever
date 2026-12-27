@@ -1,5 +1,7 @@
 local ADDON_NAME = ...
 local HEARTHSTONE_ID = 6948
+local MIN_HEARTHSTONE_COOLDOWN_DURATION = 60
+local debugEnabled = false
 local BAG_ICON = "|TInterface\\Icons\\INV_Misc_Bag_10:14:14|t"
 local COIN_ICON = "|TInterface\\Icons\\INV_Misc_Coin_01:14:14|t"
 local REPAIR_ICON = "|TInterface\\MerchantFrame\\UI-Merchant-RepairIcons:14:14:0:0:128:64:36:72:0:36|t"
@@ -8,6 +10,12 @@ local READY_ICON = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t"
 local NOT_READY_ICON = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:14:14|t"
 local BAR_MIN_WIDTH = 120
 local BAR_HORIZONTAL_PADDING = 24
+
+local function DebugLog(category, message)
+    if debugEnabled then
+        print(string.format("ReadyToGo Forever debug [%s]: %s", category, message))
+    end
+end
 
 local function FormatCooldown(minutes)
     return string.format("|cFFFF4040%dm|r", minutes)
@@ -142,14 +150,36 @@ local function GetEquippedRepairCost()
     return total
 end
 
-local function GetHearthStatus(displayMode)
+local function GetHearthStatus(displayMode, refreshSource)
     local hearthFormatter = DISPLAY_FORMATTERS[displayMode].hearth
-    if (C_Item.GetItemCount(HEARTHSTONE_ID) or 0) == 0 then
+    local itemCount = C_Item.GetItemCount(HEARTHSTONE_ID) or 0
+    if itemCount == 0 then
+        DebugLog("hearth",
+            string.format("inCombat=%s source=%s itemCount=0 cooldown=not-queried",
+                tostring(InCombatLockdown()),
+                tostring(refreshSource)
+            )
+        )
         return hearthFormatter.missing
     end
-    local startTime, duration = C_Container.GetItemCooldown(HEARTHSTONE_ID)
+    local startTime, duration, enabled = C_Container.GetItemCooldown(HEARTHSTONE_ID)
+    local remaining
     if startTime and duration and duration > 0 then
-        local remaining = (startTime + duration) - GetTime()
+        remaining = (startTime + duration) - GetTime()
+    end
+    DebugLog("hearth",
+        string.format(
+            "inCombat=%s source=%s itemCount=%s start=%s duration=%s enabled=%s remaining=%s",
+            tostring(InCombatLockdown()),
+            tostring(refreshSource),
+            tostring(itemCount),
+            tostring(startTime),
+            tostring(duration),
+            tostring(enabled),
+            tostring(remaining)
+        )
+    )
+    if startTime and duration and duration >= MIN_HEARTHSTONE_COOLDOWN_DURATION then
         if remaining > 1 then
             return hearthFormatter.cooldown(math.ceil(remaining / 60))
         end
@@ -186,19 +216,26 @@ bar:SetScript("OnDragStop", bar.StopMovingOrSizing)
 local label = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 label:SetPoint("CENTER")
 
-local function BuildSummary()
+local function BuildSummary(refreshSource)
     local displayMode = ReadyToGoForeverDB.displayMode
     return string.format(
         "%s · %s · %s",
         GetVendorSellText(displayMode),
         GetRepairText(displayMode),
-        GetHearthStatus(displayMode)
+        GetHearthStatus(displayMode, refreshSource)
     )
 end
 
-local function Refresh()
+local function Refresh(refreshSource)
     if not ReadyToGoForeverDB or not ReadyToGoForeverDB.qualities then return end
-    label:SetText(BuildSummary())
+    local summary = BuildSummary(refreshSource)
+    DebugLog("refresh", string.format(
+        "source=%s inCombat=%s summary=%s",
+        tostring(refreshSource),
+        tostring(InCombatLockdown()),
+        summary
+    ))
+    label:SetText(summary)
     bar:SetWidth(math.max(
         BAR_MIN_WIDTH,
         math.ceil(label:GetStringWidth()) + BAR_HORIZONTAL_PADDING
@@ -212,19 +249,30 @@ events:RegisterEvent("BAG_UPDATE_COOLDOWN")
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 events:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:SetScript("OnEvent", function(self, event, arg1)
+events:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+events:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON_NAME then return end
         EnsureDefaults()
-        Refresh()
+        Refresh(event)
     elseif event == "BAG_UPDATE_DELAYED" then
-        C_Timer.After(0.2, Refresh)
+        C_Timer.After(0.2, function()
+            Refresh("BAG_UPDATE_DELAYED (0.2s delay)")
+        end)
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if debugEnabled and arg1 == "player" then
+            local source = string.format("%s spellID=%s", event, tostring(arg3))
+            DebugLog("event", source)
+            Refresh(source)
+        end
     else
-        Refresh()
+        Refresh(event)
     end
 end)
 
-C_Timer.NewTicker(15, Refresh)
+C_Timer.NewTicker(15, function()
+    Refresh("15-second ticker")
+end)
 
 local function PrintHelp()
     print("ReadyToGo Forever commands:")
@@ -234,6 +282,7 @@ local function PrintHelp()
     print("/rtg vp list - show included quality filters")
     print("/rtg display <compact|words|expanded> - set display mode")
     print("/rtg display list - show the current mode and available modes")
+    print("/rtg debug [on|off] - toggle or set diagnostic logging")
     print("Qualities: poor/gray/grey/trash, common/white, uncommon/green/greens, rare/blue/blues, epic/purple/purples")
 end
 
@@ -245,6 +294,22 @@ SlashCmdList.READYTOGOFOREVER = function(msg)
 
     if cmd == "help" then
         PrintHelp()
+    elseif cmd == "debug" then
+        if arg == "" then
+            debugEnabled = not debugEnabled
+        elseif arg == "on" then
+            debugEnabled = true
+        elseif arg == "off" then
+            debugEnabled = false
+        else
+            print("ReadyToGo Forever: use /rtg debug, /rtg debug on, or /rtg debug off")
+            return
+        end
+        print("ReadyToGo Forever: diagnostic logging " ..
+            (debugEnabled and "enabled" or "disabled"))
+        if debugEnabled then
+            Refresh("debug command")
+        end
     elseif cmd == "vp" then
         local subcommand, qualityName = arg:match("^(%S+)%s*(.-)$")
         if subcommand == "add" or subcommand == "remove" then
@@ -264,7 +329,7 @@ SlashCmdList.READYTOGOFOREVER = function(msg)
                 QUALITY_LABELS[quality],
                 include and "included in" or "excluded from"
             ))
-            Refresh()
+            Refresh("quality command")
         elseif subcommand == "list" and qualityName == "" then
             local parts = {}
             for quality = 0, 4 do
@@ -289,10 +354,10 @@ SlashCmdList.READYTOGOFOREVER = function(msg)
         end
         ReadyToGoForeverDB.displayMode = arg
         print("ReadyToGo Forever display mode set to " .. arg)
-        Refresh()
+        Refresh("display command")
     elseif cmd == "" then
         local bind = GetBindLocation() or "Unknown"
-        print(string.format("ReadyToGo Forever: %s (%s)", BuildSummary(), bind))
+        print(string.format("ReadyToGo Forever: %s (%s)", BuildSummary("slash command"), bind))
     else
         print("ReadyToGo Forever: unknown command. Use /rtg help.")
     end
