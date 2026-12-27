@@ -1,0 +1,36 @@
+name: Build Test Package
+
+on:
+  push:
+    branches:
+      - 'feat/**'
+      - 'bugfix/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Package addon without uploading
+        uses: BigWigsMods/packager@v2
+        with:
+          args: -d -n "{package-name}-{project-version}-forever:{project-version}-forever"
+
+      - name: Upload test package
+        uses: actions/upload-artifact@v7
+        with:
+          name: ReadyToGoForever-${{ github.sha }}
+          path: .release/*.zip
+          if-no-files-found: error
+          retention-days: 14
+          include-hidden-files: true

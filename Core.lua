@@ -1,5 +1,56 @@
 local ADDON_NAME = ...
 local HEARTHSTONE_ID = 6948
+local BAG_ICON = "|TInterface\\Icons\\INV_Misc_Bag_10:14:14|t"
+local COIN_ICON = "|TInterface\\Icons\\INV_Misc_Coin_01:14:14|t"
+local REPAIR_ICON = "|TInterface\\MerchantFrame\\UI-Merchant-RepairIcons:14:14:0:0:128:64:36:72:0:36|t"
+local HEARTHSTONE_ICON = "|TInterface\\Icons\\INV_Misc_Rune_01:14:14|t"
+local READY_ICON = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t"
+local NOT_READY_ICON = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:14:14|t"
+local BAR_MIN_WIDTH = 120
+local BAR_HORIZONTAL_PADDING = 24
+
+local function FormatCooldown(minutes)
+    return string.format("|cFFFF4040%dm|r", minutes)
+end
+
+local DISPLAY_FORMATTERS = {
+    compact = {
+        value = function(icon, _, value)
+            return icon .. " " .. value
+        end,
+        hearth = {
+            missing = HEARTHSTONE_ICON .. " " .. NOT_READY_ICON,
+            ready = HEARTHSTONE_ICON .. " " .. READY_ICON,
+            cooldown = function(minutes)
+                return HEARTHSTONE_ICON .. " " .. FormatCooldown(minutes)
+            end,
+        },
+    },
+    words = {
+        value = function(_, label, value)
+            return label .. ": " .. value
+        end,
+        hearth = {
+            missing = "|cFFFF4040No Hearth|r",
+            ready = "Hearth ready",
+            cooldown = function(minutes)
+                return "Hearth " .. FormatCooldown(minutes)
+            end,
+        },
+    },
+    expanded = {
+        value = function(icon, label, value)
+            return icon .. " " .. label .. ": " .. value
+        end,
+        hearth = {
+            missing = HEARTHSTONE_ICON .. " |cFFFF4040No Hearth|r",
+            ready = HEARTHSTONE_ICON .. " Hearth ready " .. READY_ICON,
+            cooldown = function(minutes)
+                return HEARTHSTONE_ICON .. " Hearth " .. FormatCooldown(minutes)
+            end,
+        },
+    },
+}
 
 local QUALITY_DEFAULTS = {
     [0] = true,  -- Poor (gray trash)
@@ -46,6 +97,9 @@ local function EnsureDefaults()
         end
     end
     ReadyToGoForeverDB.qualities[0] = true
+    if not DISPLAY_FORMATTERS[ReadyToGoForeverDB.displayMode] then
+        ReadyToGoForeverDB.displayMode = "compact"
+    end
 end
 
 local function FormatMoney(copper)
@@ -88,26 +142,29 @@ local function GetEquippedRepairCost()
     return total
 end
 
-local function GetHearthStatus()
+local function GetHearthStatus(displayMode)
+    local hearthFormatter = DISPLAY_FORMATTERS[displayMode].hearth
     if (C_Item.GetItemCount(HEARTHSTONE_ID) or 0) == 0 then
-        return "No Hearth"
+        return hearthFormatter.missing
     end
     local startTime, duration = C_Container.GetItemCooldown(HEARTHSTONE_ID)
     if startTime and duration and duration > 0 then
         local remaining = (startTime + duration) - GetTime()
         if remaining > 1 then
-            return string.format("Hearth %dm", math.ceil(remaining / 60))
+            return hearthFormatter.cooldown(math.ceil(remaining / 60))
         end
     end
-    return "Hearth ready"
+    return hearthFormatter.ready
 end
 
-local function GetRepairText()
-    return "Repair: " .. FormatMoney(GetEquippedRepairCost())
+local function GetRepairText(displayMode)
+    local repairCost = FormatMoney(GetEquippedRepairCost())
+    return DISPLAY_FORMATTERS[displayMode].value(REPAIR_ICON, "Repair", repairCost)
 end
 
-local function GetVendorSellText()
-    return "Vendor Sell: " .. FormatMoney(GetBagVendorTotal())
+local function GetVendorSellText(displayMode)
+    local vendorTotal = FormatMoney(GetBagVendorTotal())
+    return DISPLAY_FORMATTERS[displayMode].value(BAG_ICON .. COIN_ICON, "Vendor Sell", vendorTotal)
 end
 
 local bar = CreateFrame("Frame", "ReadyToGoForeverBar", UIParent, "BackdropTemplate")
@@ -130,17 +187,22 @@ local label = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 label:SetPoint("CENTER")
 
 local function BuildSummary()
+    local displayMode = ReadyToGoForeverDB.displayMode
     return string.format(
         "%s · %s · %s",
-        GetVendorSellText(),
-        GetRepairText(),
-        GetHearthStatus()
+        GetVendorSellText(displayMode),
+        GetRepairText(displayMode),
+        GetHearthStatus(displayMode)
     )
 end
 
 local function Refresh()
     if not ReadyToGoForeverDB or not ReadyToGoForeverDB.qualities then return end
     label:SetText(BuildSummary())
+    bar:SetWidth(math.max(
+        BAR_MIN_WIDTH,
+        math.ceil(label:GetStringWidth()) + BAR_HORIZONTAL_PADDING
+    ))
 end
 
 local events = CreateFrame("Frame")
@@ -164,39 +226,74 @@ end)
 
 C_Timer.NewTicker(15, Refresh)
 
+local function PrintHelp()
+    print("ReadyToGo Forever commands:")
+    print("/rtg - show the current summary, followed by your Hearthstone bind location")
+    print("/rtg vp add <quality> - include a quality in vendor value")
+    print("/rtg vp remove <quality> - exclude a quality from vendor value")
+    print("/rtg vp list - show included quality filters")
+    print("/rtg display <compact|words|expanded> - set display mode")
+    print("/rtg display list - show the current mode and available modes")
+    print("Qualities: poor/gray/grey/trash, common/white, uncommon/green/greens, rare/blue/blues, epic/purple/purples")
+end
+
 SLASH_READYTOGOFOREVER1 = "/rtg"
 SLASH_READYTOGOFOREVER2 = "/readytogo"
 SlashCmdList.READYTOGOFOREVER = function(msg)
     EnsureDefaults()
-    local cmd, arg = (msg or ""):lower():match("^(%S*)%s*(.-)$")
+    local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
 
-    if cmd == "vpadd" or cmd == "vpremove" then
-        local q = QUALITY_ALIASES[arg]
-        if q == nil then
-            print("ReadyToGo Forever vendor price: use /rtg vpadd|vpremove poor|common|uncommon|rare|epic")
+    if cmd == "help" then
+        PrintHelp()
+    elseif cmd == "vp" then
+        local subcommand, qualityName = arg:match("^(%S+)%s*(.-)$")
+        if subcommand == "add" or subcommand == "remove" then
+            local quality = QUALITY_ALIASES[qualityName]
+            if quality == nil then
+                print("ReadyToGo Forever: invalid quality. Use /rtg help for valid qualities.")
+                return
+            end
+            if subcommand == "remove" and quality == 0 then
+                print("ReadyToGo Forever vendor price: Poor (gray) items are always included")
+                return
+            end
+            local include = subcommand == "add"
+            ReadyToGoForeverDB.qualities[quality] = include
+            print(string.format(
+                "ReadyToGo Forever vendor price: %s items are now %s the total",
+                QUALITY_LABELS[quality],
+                include and "included in" or "excluded from"
+            ))
+            Refresh()
+        elseif subcommand == "list" and qualityName == "" then
+            local parts = {}
+            for quality = 0, 4 do
+                local state = ReadyToGoForeverDB.qualities[quality] and "ON" or "off"
+                parts[#parts + 1] = string.format("%s=%s", QUALITY_LABELS[quality], state)
+            end
+            print("ReadyToGo Forever vendor price quality filters: " .. table.concat(parts, ", "))
+        else
+            print("ReadyToGo Forever: invalid vendor-price command. Use /rtg help.")
+        end
+    elseif cmd == "display" then
+        if arg == "list" then
+            print(string.format(
+                "ReadyToGo Forever display mode: %s. Available modes: compact, words, expanded",
+                ReadyToGoForeverDB.displayMode
+            ))
             return
         end
-        if cmd == "vpremove" and q == 0 then
-            print("ReadyToGo Forever vendor price: Poor (gray) items are always included")
+        if not DISPLAY_FORMATTERS[arg] then
+            print("ReadyToGo Forever: invalid display command or mode. Use /rtg help.")
             return
         end
-        local include = cmd == "vpadd"
-        ReadyToGoForeverDB.qualities[q] = include
-        print(string.format(
-            "ReadyToGo Forever vendor price: %s items are now %s the total",
-            QUALITY_LABELS[q],
-            include and "included in" or "excluded from"
-        ))
+        ReadyToGoForeverDB.displayMode = arg
+        print("ReadyToGo Forever display mode set to " .. arg)
         Refresh()
-    elseif cmd == "vplist" then
-        local parts = {}
-        for q = 0, 4 do
-            local state = ReadyToGoForeverDB.qualities[q] and "ON" or "off"
-            parts[#parts + 1] = string.format("%s=%s", QUALITY_LABELS[q], state)
-        end
-        print("ReadyToGo Forever vendor price quality filters: " .. table.concat(parts, ", "))
-    else
+    elseif cmd == "" then
         local bind = GetBindLocation() or "Unknown"
-        print(string.format("ReadyToGo Forever (%s): %s", bind, BuildSummary()))
+        print(string.format("ReadyToGo Forever: %s (%s)", BuildSummary(), bind))
+    else
+        print("ReadyToGo Forever: unknown command. Use /rtg help.")
     end
 end
