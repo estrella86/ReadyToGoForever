@@ -23,7 +23,7 @@ Use `/rtg` or `/readytogo`:
 | `/rtg display compact` | Show icons and values without text labels. |
 | `/rtg display words` | Show text labels and values without icons. |
 | `/rtg display expanded` | Show icons, text labels, and values. |
-| `/rtg debug [on|off]` | Toggle diagnostic logging to chat, including refresh details and Hearthstone cooldown data. |
+| `/rtg debug [on|off]` | Toggle diagnostic logging to chat, including refresh details, repair costs by equipped slot, and Hearthstone cooldown data. |
 
 Invalid commands suggest `/rtg help`. Quality aliases include `poor`/`gray`/`grey`/`trash`, `common`/`white`, `uncommon`/`green`/`greens`, `rare`/`blue`/`blues`, and `epic`/`purple`/`purples`.
 

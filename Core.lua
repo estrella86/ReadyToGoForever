@@ -141,11 +141,22 @@ end
 
 local function GetEquippedRepairCost()
     local total = 0
+    local slotCosts = {}
     for slot = 1, 18 do
         local data = C_TooltipInfo.GetInventoryItem("player", slot)
         if data and data.repairCost and data.repairCost > 0 then
             total = total + data.repairCost
+            if debugEnabled then
+                slotCosts[#slotCosts + 1] = string.format("%d:%s", slot, tostring(data.repairCost))
+            end
         end
+    end
+    if debugEnabled then
+        DebugLog("repair", string.format(
+            "slotCosts=%s totalCopper=%s",
+            #slotCosts > 0 and table.concat(slotCosts, ",") or "none",
+            tostring(total)
+        ))
     end
     return total
 end
