@@ -3,7 +3,7 @@
 A lightweight World of Warcraft Forever addon that shows a quick summary at the top of your screen:
 
 - **Vendor Sell** — estimated vendor value of items in your backpack and equipped bags, filtered by item quality.
-- **Repair** — current repair cost for equipped gear.
+- **Repair** — estimated repair cost for equipped gear and repairable items in your bags.
 - **Hearthstone** — whether you have a Hearthstone and whether its cooldown is ready.
 
 The summary bar can be moved by dragging it with the left mouse button. It automatically resizes to fit the current summary. Its display mode is saved between sessions and defaults to `compact`.
@@ -23,7 +23,7 @@ Use `/rtg` or `/readytogo`:
 | `/rtg display compact` | Show icons and values without text labels. |
 | `/rtg display words` | Show text labels and values without icons. |
 | `/rtg display expanded` | Show icons, text labels, and values. |
-| `/rtg debug [on|off]` | Toggle diagnostic logging to chat, including refresh details, repair costs by equipped slot, and Hearthstone cooldown data. |
+| `/rtg debug [on|off]` | Toggle diagnostic logging to chat, including refresh details, repair costs by equipped and bag slot, and Hearthstone cooldown data. |
 
 Invalid commands suggest `/rtg help`. Quality aliases include `poor`/`gray`/`grey`/`trash`, `common`/`white`, `uncommon`/`green`/`greens`, `rare`/`blue`/`blues`, and `epic`/`purple`/`purples`.
 

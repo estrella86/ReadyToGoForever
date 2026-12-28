@@ -120,41 +120,69 @@ local function FormatMoney(copper)
     return string.format("%ds %dc", silver, copper % 100)
 end
 
-local function GetBagVendorTotal()
-    local total = 0
-    local allowed = ReadyToGoForeverDB.qualities
+local function ForEachBagSlot(callback)
     for bag = 0, 4 do
         local slots = C_Container.GetContainerNumSlots(bag) or 0
         for slot = 1, slots do
-            local info = C_Container.GetContainerItemInfo(bag, slot)
-            if info and info.hyperlink then
-                local itemQuality, _, _, _, _, _, _, _, sellPrice =
-                    select(3, C_Item.GetItemInfo(info.hyperlink))
-                if itemQuality and allowed[itemQuality] and sellPrice and sellPrice > 0 then
-                    total = total + (sellPrice * (info.stackCount or 1))
-                end
-            end
+            callback(bag, slot)
         end
     end
+end
+
+local function GetBagVendorTotal()
+    local total = 0
+    local allowed = ReadyToGoForeverDB.qualities
+    ForEachBagSlot(function(bag, slot)
+        local info = C_Container.GetContainerItemInfo(bag, slot)
+        if info and info.hyperlink then
+            local itemQuality, _, _, _, _, _, _, _, sellPrice =
+                select(3, C_Item.GetItemInfo(info.hyperlink))
+            if itemQuality and allowed[itemQuality] and sellPrice and sellPrice > 0 then
+                total = total + (sellPrice * (info.stackCount or 1))
+            end
+        end
+    end)
     return total
 end
 
-local function GetEquippedRepairCost()
-    local total = 0
-    local slotCosts = {}
+local function GetRepairCost()
+    local equippedTotal = 0
+    local bagTotal = 0
+    local itemCosts = {}
     for slot = 1, 18 do
         local data = C_TooltipInfo.GetInventoryItem("player", slot)
         if data and data.repairCost and data.repairCost > 0 then
-            total = total + data.repairCost
+            equippedTotal = equippedTotal + data.repairCost
             if debugEnabled then
-                slotCosts[#slotCosts + 1] = string.format("%d:%s", slot, tostring(data.repairCost))
+                itemCosts[#itemCosts + 1] = string.format(
+                    "equipped:%d=%s",
+                    slot,
+                    tostring(data.repairCost)
+                )
             end
         end
     end
+    ForEachBagSlot(function(bag, slot)
+        local data = C_TooltipInfo.GetBagItem(bag, slot)
+        if data and data.repairCost and data.repairCost > 0 then
+            bagTotal = bagTotal + data.repairCost
+            if debugEnabled then
+                itemCosts[#itemCosts + 1] = string.format(
+                    "bag:%d:%d=%s",
+                    bag,
+                    slot,
+                    tostring(data.repairCost)
+                )
+            end
+        end
+    end)
+    local total = equippedTotal + bagTotal
     if debugEnabled then
         DebugLog("repair", string.format(
-            "slotCosts=%s totalCopper=%s",
-            #slotCosts > 0 and table.concat(slotCosts, ",") or "none",
+            "items=%s equippedCopper=%s bagCopper=%s totalCopper=%s",
+            #itemCosts > 0 and table.concat(itemCosts, ",") or "none",
+            tostring(equippedTotal),
+            tostring(bagTotal),
             tostring(total)
         ))
     end
@@ -199,7 +227,7 @@ local function GetHearthStatus(displayMode, refreshSource)
 end
 
 local function GetRepairText(displayMode)
-    local repairCost = FormatMoney(GetEquippedRepairCost())
+    local repairCost = FormatMoney(GetRepairCost())
     return DISPLAY_FORMATTERS[displayMode].value(REPAIR_ICON, "Repair", repairCost)
 end
 
